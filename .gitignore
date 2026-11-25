@@ -1,0 +1,47 @@
+# Datos y pesos
+data/raw_videos/*
+!data/raw_videos/.gitkeep
+data/external_videos/*
+!data/external_videos/.gitkeep
+models/*
+!models/.gitkeep
+data/dataset/*
+!data/dataset/.gitkeep
+data/dataset/images/
+data/dataset/labels/
+data/frames/
+data/synthetic_dataset/
+data/demo/*.mp4
+datasets/
+*.pt
+*.onnx
+
+# Salidas
+outputs/*
+!outputs/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+runs/
+
+# Sistema
+Thumbs.db
+.DS_Store
+
+# Temporales de desarrollo
+_nb_dump.txt
+_pdf.txt
+_nb_md.txt
+
+# Notas personales (nunca se publican)
+privado/
+
+# Material del curso (no se publica)
+docs/enunciado/*.pdf
+!docs/enunciado/.gitkeep

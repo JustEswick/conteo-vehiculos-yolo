@@ -1,0 +1,65 @@
+# Configuración base: conteo de vehículos con YOLO26.
+# Todas las coordenadas de línea son normalizadas (0-1) respecto al cuadro procesado.
+
+model:
+  weights: models/yolo26n.pt        # yolo26n.pt (nano) | yolo26s.pt (small) | best.pt ajustado
+  imgsz: 960                 # tamaño de inferencia
+  conf: 0.25                 # umbral de confianza
+  iou: 0.50                  # NMS
+  device: auto               # auto | cpu | cuda:0
+  tracker: bytetrack.yaml    # bytetrack.yaml | botsort.yaml | iou (respaldo propio)
+  max_det: 100
+  # Clases que se cuentan (nombres canónicos en español).
+  target_classes: [auto, moto, microbús, camión]
+  # Traducción de nombres de clase del modelo a los nombres canónicos.
+  class_aliases:
+    car: auto
+    automobile: auto
+    auto: auto
+    coche: auto
+    motorcycle: moto
+    motorbike: moto
+    moto: moto
+    motocicleta: moto
+    bus: microbús
+    minibus: microbús
+    microbus: microbús
+    microbús: microbús
+    truck: camión
+    camion: camión
+    camión: camión
+
+video:
+  process_width: 1280        # ancho al que se procesa el video (0 = tamaño original)
+  stride: 1                  # procesar 1 de cada N cuadros
+  start_s: 0
+  duration_s: null           # null = todo el video
+  max_frames: null
+  output_fps: null           # null = fps del video de entrada / stride
+
+lines:
+  - name: linea_principal
+    p1: [0.02, 0.62]
+    p2: [0.98, 0.62]
+    direction_labels:
+      down: entrada      # sentido positivo (debajo de la línea, hacia la cámara)
+      up: salida         # sentido negativo (arriba de la línea, alejándose)
+
+counter:
+  reference_point: bottom_center   # bottom_center | center
+  min_hits: 3                      # cuadros mínimos antes de aceptar un cruce
+  hysteresis_px: 4.0               # margen para ignorar temblores sobre la línea
+  segment_margin: 0.0              # margen en t para aceptar cruces cerca de los extremos
+  dedup_radius_px: 90.0            # radio para fusionar cruces de IDs distintos
+  dedup_window_s: 1.5              # ventana temporal del anti-doble-conteo
+  dedup_birth_window_s: 0.8        # ventana de nacimiento del ID nuevo
+  max_age_s: 3.0                   # olvidar tracks ausentes
+
+output:
+  dir: outputs/demo
+  save_video: true
+  save_events: true
+  save_crops: true
+  draw_trails: true
+  trail_length: 30
+  video_codec: mp4v

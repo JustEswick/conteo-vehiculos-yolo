@@ -1,0 +1,45 @@
+# Demo sobre el video de ejemplo (autopista, cámara fija, 4K).
+# Se procesa a 1280 px de ancho y se coloca la línea a media distancia.
+model:
+  weights: models/yolo26n.pt
+  imgsz: 960
+  conf: 0.25
+  iou: 0.50
+  device: auto
+  tracker: bytetrack.yaml
+  max_det: 100
+
+video:
+  process_width: 1280
+  stride: 1
+  start_s: 0
+  duration_s: null
+  max_frames: null
+  output_fps: null
+
+lines:
+  - name: linea_principal
+    p1: [0.02, 0.60]
+    p2: [0.98, 0.60]
+    direction_labels:
+      down: hacia_la_camara
+      up: alejandose
+
+counter:
+  reference_point: bottom_center
+  min_hits: 3
+  hysteresis_px: 4.0
+  segment_margin: 0.0
+  dedup_radius_px: 90.0
+  dedup_window_s: 1.5
+  dedup_birth_window_s: 0.8
+  max_age_s: 3.0
+
+output:
+  dir: outputs/demo
+  save_video: true
+  save_events: true
+  save_crops: true
+  draw_trails: true
+  trail_length: 30
+  video_codec: mp4v
