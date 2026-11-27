@@ -15,7 +15,7 @@
 - Seguimiento: ByteTrack
 - Conteo: geometría de línea + anti-doble-conteo
 
-Autor: Isaac · 2026
+Integrantes: Isaac y **[nombre de tu pareja]** · 2026
 
 ---
 
@@ -82,8 +82,11 @@ Contador de línea (histéresis + anti-doble-conteo)
   - `d < 0` → arriba (`up`, alejándose).
 - Se cuenta cuando el lado cambia y el track tiene `≥ min_hits` cuadros.
 - **Histéresis** de 4 px para evitar temblores.
+- **Una vez por línea:** si el mismo ID "regresa" sobre la línea (temblor de la
+  caja), ese cruce de regreso no se cuenta; queda en `suppressed.csv` como
+  `reverse_crossing`.
 - **Anti-doble-conteo:** si dos IDs cruzan casi en el mismo punto y tiempo
-  (cambio de ID tras una oclusión), el segundo se marca como duplicado.
+  (cambio de ID tras una oclusión), el segundo se marca como duplicado (`id_switch`).
 
 ---
 
@@ -108,42 +111,51 @@ Contador de línea (histéresis + anti-doble-conteo)
 
 ---
 
-## Diapositiva 7 — Experimentos
+## Diapositiva 7 — Experimentos (estado real)
 
 | # | Experimento | Estado |
 |---|---|---|
-| 1 | Ajuste fino con ~150 cuadros | **Hecho** (prueba de humo): 150 sint., 20 épocas, nano y small |
-| 2 | Original vs. ajustado | **Hecho**: conteo en video con verdad conocida + mAP en val |
-| 3 | Nano vs. small | **Hecho**: latencia real + COCO128 (sanity) + conteo |
-| 4 | Automático vs. manual | **Hecho**: 9/9, 0 % en el clip; 5 min con tu video |
+| 1 | Ajuste fino con ~150 cuadros | **Prueba de humo** con 150 imágenes sintéticas. **Pendiente** con cuadros propios |
+| 2 | Original vs. ajustado | **Prueba de humo**: mAP en val y test sobre las mismas imágenes (clases COCO remapeadas) y conteo con verdad conocida. **Pendiente** con datos propios |
+| 3 | Nano vs. small | Latencia CPU y GPU medida; mAP solo sintético. **Pendiente** con datos propios |
+| 4 | Automático vs. manual (5 min) | Clip público 21.5 s: 9/9. Video propio de 5 min ya contado automáticamente; **pendiente el conteo manual** |
 
-**Split sin fuga:** sesiones completas a train/val/test + auditoría de hashes.
-El clip de demo dura 21.5 s; el conteo de 5 min se corre con el video propio
-(mismos comandos, `--video` de 300 s).
+**Tabla comparativa — prueba de humo (dataset sintético, mismas imágenes, `imgsz` 320, CPU)**
 
-| Modelo | Entrenamiento | Evaluación | mAP@50 | mAP@50-95 | Precisión | Conteo demo real | FPS CPU | Tiempo entreno |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| `yolo26n` | COCO (original) | COCO128* | 0.558 | 0.426 | 0.621 | **9/9 (0 %)** | **6.34** | — |
-| `yolo26s` | COCO (original) | COCO128* | 0.677 | 0.509 | 0.658 | **9/9 (0 %)** | 3.54 | — |
-| `yolo26n` ajustado | 150 sint. | val sintética† | 0.940 | 0.688 | 0.902 | ver sección 5 | — | 194 s |
-| `yolo26s` ajustado | 150 sint. | val sintética† | 0.995 | 0.809 | 0.984 | ver sección 5 | — | 422 s |
+| Modelo | mAP@50 val | mAP@50‑95 val | mAP@50 test | mAP@50‑95 test | Tiempo entreno | Latencia CPU |
+|---|---:|---:|---:|---:|---:|---:|
+| `yolo26n` original (COCO) | 0.248 | 0.129 | 0.245 | 0.117 | — | ~84 ms |
+| `yolo26s` original (COCO) | 0.178 | 0.109 | 0.251 | 0.140 | — | ~208 ms |
+| `yolo26n` ajustado | 0.940 | 0.688 | 0.947 | 0.695 | 194 s | ~81 ms |
+| `yolo26s` ajustado | 0.995 | 0.809 | 0.995 | 0.777 | 422 s | ~204 ms |
 
-\* COCO128 es subconjunto de COCO `train2017`: **sanity check**, no validación limpia.
-† Prueba de humo sobre datos sintéticos; no sustituye el mAP con tu dataset real.
-Las métricas de filas distintas **no** son comparables entre sí (distintos datos);
-la comparación válida es dentro de cada bloque (n vs. s, original vs. ajustado).
+> ⚠️ Datos **sintéticos**: demuestran que el flujo de entrenamiento y evaluación
+> funciona y es comparable (mismas imágenes y cajas para los 4 modelos), **no** el
+> desempeño en la calle. Esta tabla se reemplaza con la del dataset propio.
+
+**Video propio (5 min, Colab T4):** 63 cruces automáticos (59 autos, 3 motos,
+1 camión, 0 microbuses) con la versión anterior del contador, que contaba dos
+veces los regresos por temblor. Hay que volver a correrlo y hacer el conteo manual.
+Velocidad en GPU: nano 16 ms/cuadro (61 FPS), small 19 ms (52 FPS).
 
 ---
 
 ## Diapositiva 8 — Análisis de errores (resumen)
 
+Fallas **observadas** (con evidencia):
+
 1. **Caso límite al inicio:** vehículo ya sobre la línea en el cuadro 0.
-2. **Sensibilidad a la línea:** mover `y` cambia qué vehículos cruzan.
-3. **Pérdida por stride:** procesar 1 de cada N cuadros puede saltar cruces rápidos.
-4. **Umbral de confianza:** vehículos lejanos caen bajo `conf`.
-5. **Resolución:** a 640 px se pierden objetos pequeños.
-6. **Confusión de clase:** camiones blancos vs. microbús/auto.
-7. **Oclusión / cambio de ID:** el dedup lo mitiga, pero no es infalible.
+2. **Sensibilidad a la línea:** mover `y` ±0.05 cambia el total de 7 a 10.
+3. **Pérdida por stride:** con `stride = 5` se pierden 3 de 9 cruces.
+4. **Resolución de inferencia:** `imgsz = 640` pierde 1 de 9.
+5. **Mismo vehículo contado dos veces (video propio):** el ID 3882 cruzó bajando
+   y "subiendo" 0.3 s después por temblor de la caja → corregido contando una vez
+   por línea.
+6. **Confusión de clase:** camión vs. microbús/auto; 0 microbuses en 5 min de
+   calle sugiere que COCO los etiqueta como `car`/`truck` (por verificar con recortes).
+
+Riesgos **no observados** en los datos actuales: umbral de confianza, oclusión
+con cambio de ID, entradas/salidas en los bordes.
 
 > Detalle con evidencia y tablas en `docs/entregables/analisis_errores.md`.
 
@@ -151,26 +163,27 @@ la comparación válida es dentro de cada bloque (n vs. s, original vs. ajustado
 
 ## Diapositiva 9 — Limitaciones y privacidad
 
-- El video de ejemplo no tiene motos ni microbuses; el demo real cubre autos y
-  un camión. La escena sintética cubre las tres clases.
+- El clip público no tiene motos ni microbuses; la escena sintética cubre las tres clases.
 - El mAP real del proyecto requiere etiquetar ~150 cuadros del video propio.
-- En CPU no es tiempo real; en GPU (Colab T4) sí.
-- No se publican placas ni caras; los recortes de auditoría no se versionan.
+- En CPU no es tiempo real (~6 FPS); en GPU (Colab T4) sí (~16 FPS con todo el pipeline).
+- **Privacidad:** el video anotado y los recortes pixelan la franja inferior de cada
+  vehículo (placas) y, opcionalmente, a las personas (`output.privacy_blur`). Es una
+  heurística: se revisa el video antes de mostrarlo. Videos y recortes no se versionan.
 
 ---
 
 ## Diapositiva 10 — Conclusiones
 
-- Pipeline modular y reproducible: detección + tracking + conteo + reportes.
-- **0 % de error** en el clip de demo (9/9) con `yolo26n` en CPU.
-- `yolo26s` es más preciso pero ~2.4× más lento en CPU.
-- El ajuste fino y la comparación n/s quedan listos para ejecutarse con el
-  dataset real del proyecto.
-- El análisis de errores es cuantitativo: mover la línea ±0.05 da 7–10 vehículos
-  y `stride = 5` pierde 3 de 9 cruces; la configuración del demo (línea 0.60,
-  `stride = 1`, `conf = 0.25`, 1280 px) es la más estable.
+- Pipeline modular y reproducible: detección + seguimiento + conteo + reportes, con 61 pruebas automáticas.
+- En el clip público: 9/9 con `yolo26n`; `yolo26s` da el mismo conteo y es ~2.4× más lento en CPU.
+- En GPU la diferencia nano/small es pequeña (16 vs. 19 ms/cuadro).
+- El análisis de errores es cuantitativo: la posición de la línea, el `stride` y el
+  `imgsz` son las decisiones que más cambian el conteo.
+- Un error real del video propio (doble conteo por temblor) llevó a una corrección
+  del contador con prueba de regresión.
 
-**Trabajo futuro:** dataset propio con las 3 clases, GPU, y despliegue en vivo.
+**Pendiente para la entrega:** dataset propio etiquetado, tabla con datos propios y
+conteo manual de 5 min.
 
 ---
 

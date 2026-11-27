@@ -365,3 +365,131 @@ def leakage_report(
         "duplicates_truncated": len(duplicates) > max_examples,
         "ok": not overlaps and not duplicates,
     }
+
+
+# ---------------------------------------------------------------- remapeo COCO
+# Nombres de las 80 clases de COCO en el orden de los pesos preentrenados de YOLO.
+COCO_NAMES: tuple[str, ...] = (
+    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat",
+    "traffic light", "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat",
+    "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "backpack",
+    "umbrella", "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard", "sports ball",
+    "kite", "baseball bat", "baseball glove", "skateboard", "surfboard", "tennis racket",
+    "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair",
+    "couch", "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse",
+    "remote", "keyboard", "cell phone", "microwave", "oven", "toaster", "sink",
+    "refrigerator", "book", "clock", "vase", "scissors", "teddy bear", "hair drier",
+    "toothbrush",
+)
+
+# Clase canónica del proyecto -> índice COCO equivalente.
+CANONICAL_TO_COCO: dict[str, int] = {"auto": 2, "moto": 3, "microbús": 5, "camión": 7}
+
+
+def _dataset_names(data: Mapping[str, Any]) -> list[str]:
+    names = data.get("names")
+    if isinstance(names, Mapping):
+        return [str(names[k]) for k in sorted(names, key=int)]
+    if isinstance(names, Sequence) and not isinstance(names, str):
+        return [str(n) for n in names]
+    raise ValueError("data.yaml no tiene 'names'")
+
+
+def _dataset_root(data_yaml: Path, data: Mapping[str, Any]) -> Path:
+    raw = Path(str(data.get("path") or data_yaml.parent))
+    if raw.is_absolute():
+        return raw
+    for candidate in (data_yaml.parent / raw, Path.cwd() / raw):
+        if candidate.exists():
+            return candidate.resolve()
+    return (Path.cwd() / raw).resolve()
+
+
+def remap_to_coco(
+    data_yaml: str | Path,
+    out_dir: str | Path,
+    aliases: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Copia un dataset del proyecto con los índices de clase de COCO.
+
+    Los pesos originales (COCO, 80 clases) no se pueden validar directo contra un
+    ``data.yaml`` del proyecto porque sus índices no coinciden (0 = ``person`` en COCO,
+    0 = ``auto`` aquí). Esta función reescribe las etiquetas a índices COCO
+    (auto→2 ``car``, moto→3 ``motorcycle``, microbús→5 ``bus``, camión→7 ``truck``)
+    y escribe un ``data.yaml`` de 80 clases. Así el modelo original y el ajustado se
+    miden sobre **las mismas imágenes y cajas**; validar con
+    ``classes=<coco_classes>`` limita las métricas a esas clases.
+    """
+    import yaml
+
+    from ..core.config import DEFAULT_ALIASES
+
+    data_yaml = Path(data_yaml)
+    data = yaml.safe_load(data_yaml.read_text(encoding="utf-8")) or {}
+    names = _dataset_names(data)
+    alias_map = {k.lower(): v for k, v in (aliases or DEFAULT_ALIASES).items()}
+    mapping: dict[int, int] = {}
+    for index, name in enumerate(names):
+        canonical = alias_map.get(name.strip().lower(), name.strip().lower())
+        if canonical not in CANONICAL_TO_COCO:
+            raise ValueError(f"La clase '{name}' no tiene equivalente en COCO")
+        mapping[index] = CANONICAL_TO_COCO[canonical]
+
+    root = _dataset_root(data_yaml, data)
+    out_dir = Path(out_dir).resolve()
+    images_copied = 0
+    labels_written = 0
+    for split in SPLITS:
+        rel = data.get(split)
+        if not rel:
+            continue
+        src_images = root / str(rel)
+        if not src_images.is_dir():
+            continue
+        # Convención YOLO: .../images/<split> -> .../labels/<split> (último "images").
+        parts = list(src_images.parts)
+        if "images" not in parts:
+            raise ValueError(f"{src_images}: se esperaba una carpeta 'images'")
+        idx = len(parts) - 1 - parts[::-1].index("images")
+        parts[idx] = "labels"
+        src_labels = Path(*parts)
+        dst_images = out_dir / "images" / split
+        dst_labels = out_dir / "labels" / split
+        dst_images.mkdir(parents=True, exist_ok=True)
+        dst_labels.mkdir(parents=True, exist_ok=True)
+        for image in sorted(p for p in src_images.iterdir() if p.is_file()):
+            shutil.copy2(image, dst_images / image.name)
+            images_copied += 1
+            label = src_labels / f"{image.stem}.txt"
+            lines: list[str] = []
+            if label.exists():
+                for raw_line in label.read_text(encoding="utf-8").splitlines():
+                    parts = raw_line.split()
+                    if not parts:
+                        continue
+                    cls = int(float(parts[0]))
+                    if cls not in mapping:
+                        raise ValueError(f"{label}: clase {cls} fuera de 'names'")
+                    lines.append(" ".join([str(mapping[cls]), *parts[1:]]))
+            (dst_labels / f"{image.stem}.txt").write_text(
+                "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8"
+            )
+            labels_written += 1
+
+    names_block = "\n".join(f"  {i}: {name}" for i, name in enumerate(COCO_NAMES))
+    out_yaml = out_dir / "data.yaml"
+    out_yaml.write_text(
+        f"path: {out_dir.as_posix()}\n"
+        + "".join(f"{s}: images/{s}\n" for s in SPLITS if (out_dir / "images" / s).is_dir())
+        + f"nc: {len(COCO_NAMES)}\nnames:\n{names_block}\n",
+        encoding="utf-8",
+    )
+    coco_classes = sorted(set(mapping.values()))
+    return {
+        "data_yaml": str(out_yaml),
+        "class_mapping": {names[i]: COCO_NAMES[c] for i, c in mapping.items()},
+        "coco_classes": coco_classes,
+        "images": images_copied,
+        "labels": labels_written,
+    }

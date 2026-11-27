@@ -13,6 +13,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from .privacy import anonymize_frame, wants_persons
 from .annotate import (
     ascii_slug,
     class_color,
@@ -161,7 +162,8 @@ def run_pipeline(
     lines = build_lines(config, out_w, out_h)
 
     fps = config.video.output_fps or (info.fps / config.video.stride if config.video.stride > 0 else info.fps)
-    detector = detector or YoloDetector(config.model)
+    privacy_mode = config.output.privacy_blur
+    detector = detector or YoloDetector(config.model, detect_persons=wants_persons(privacy_mode))
     model_tag = Path(str(detector.describe().get("weights", config.model.weights))).stem
 
     writer: cv2.VideoWriter | None = None
@@ -238,6 +240,17 @@ def run_pipeline(
             for det in detections:
                 if det.track_id is not None:
                     trails[det.track_id].append(det.bottom_center)
+
+        if privacy_mode != "none" and (
+            (config.output.save_video and writer is not None) or (config.output.save_crops and new_events)
+        ):
+            anonymize_frame(
+                frame,
+                [det.bbox for det in detections],
+                list(getattr(detector, "privacy_boxes", []) or []),
+                privacy_mode,
+                plate_band=config.output.plate_band,
+            )
 
         if config.output.save_video and writer is not None:
             for det in detections:

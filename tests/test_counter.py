@@ -133,3 +133,35 @@ def test_reset_clears_everything():
     assert counter.counts.total() == 0
     assert counter.events == []
     assert counter._states == {}
+
+
+def test_reverse_crossing_by_jitter_counted_once():
+    """Regresión (video propio, ID 3882): bajó y "subió" 0.3 s después por temblor.
+
+    Con ``count_once_per_line`` el regreso no se cuenta, pero queda en
+    ``suppressed`` con motivo ``reverse_crossing`` para auditarlo.
+    """
+    counter = make_counter()
+    points = [(100, 80), (100, 90), (100, 95), (100, 106), (100, 110), (100, 93), (100, 90)]
+    events = feed(counter, 3882, points)
+    assert len(events) == 1
+    assert events[0].direction == DOWN
+    assert counter.counts.total() == 1
+    assert [e.reason for e in counter.suppressed] == ["reverse_crossing"]
+    assert counter.suppressed_rows()[0]["reason"] == "reverse_crossing"
+
+
+def test_reverse_crossing_counted_when_disabled():
+    counter = make_counter(count_once_per_line=False)
+    points = [(100, 80), (100, 90), (100, 95), (100, 106), (100, 110), (100, 93), (100, 90)]
+    events = feed(counter, 7, points)
+    assert [e.direction for e in events] == [DOWN, UP]
+    assert counter.counts.total() == 2
+
+
+def test_id_switch_duplicate_has_reason():
+    counter = make_counter()
+    feed(counter, 10, [(100, 80), (100, 88), (100, 95), (100, 106)], start=0)
+    feed(counter, 11, [(102, 92), (102, 96), (102, 98), (102, 108), (102, 115)], start=4)
+    assert counter.counts.total() == 1
+    assert [e.reason for e in counter.suppressed] == ["id_switch"]

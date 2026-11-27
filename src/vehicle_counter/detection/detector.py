@@ -90,7 +90,7 @@ def resolve_device(device: str) -> str:
 class YoloDetector:
     """Envuelve ``model.track`` de Ultralytics y filtra las clases de interés."""
 
-    def __init__(self, config: ModelConfig) -> None:
+    def __init__(self, config: ModelConfig, detect_persons: bool = False) -> None:
         try:
             from ultralytics import YOLO
         except ImportError as exc:  # pragma: no cover
@@ -104,6 +104,17 @@ class YoloDetector:
         self.names: dict[int, str] = {int(k): str(v) for k, v in self.model.names.items()}
         self.mapper = ClassMapper(self.names, config)
         self._count_ids = self.mapper.count_class_ids()
+        # Personas: solo para anonimizarlas, nunca se cuentan. Se detectan con una
+        # instancia aparte de YOLO (pesos COCO) y SIN tracker, para que una persona
+        # (p. ej. el conductor de una moto) no se mezcle con el seguimiento de vehículos.
+        self.privacy_boxes: list[tuple[float, float, float, float]] = []
+        self._person_model = None
+        self._person_ids: list[int] = []
+        if detect_persons:
+            # Un modelo ajustado a 3 clases no conoce "person": se usa el COCO nano.
+            person_weights = config.weights if "person" in self.names.values() else "models/yolo26n.pt"
+            self._person_model = YOLO(person_weights)
+            self._person_ids = [int(k) for k, v in self._person_model.names.items() if v == "person"]
         self._uses_ultralytics_tracker = config.tracker not in ("iou", "none", "")
 
     def track(self, frame: np.ndarray, time_s: float) -> list[Detection]:
@@ -122,6 +133,7 @@ class YoloDetector:
         if self._count_ids:
             kwargs["classes"] = self._count_ids
 
+        self.privacy_boxes = self._detect_persons(frame)
         results = self.model.track(**kwargs)
         if not results:
             return []
@@ -151,6 +163,17 @@ class YoloDetector:
                 )
             )
         return detections
+
+    def _detect_persons(self, frame: np.ndarray) -> list[tuple[float, float, float, float]]:
+        if self._person_model is None or not self._person_ids:
+            return []
+        results = self._person_model.predict(
+            source=frame, classes=self._person_ids, conf=0.25, imgsz=self.config.imgsz,
+            device=self.device, verbose=False,
+        )
+        if not results or getattr(results[0], "boxes", None) is None:
+            return []
+        return [tuple(float(v) for v in box) for box in results[0].boxes.xyxy.cpu().numpy()]  # type: ignore[misc]
 
     def reset(self) -> None:
         try:

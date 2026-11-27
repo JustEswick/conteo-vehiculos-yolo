@@ -150,6 +150,7 @@ class CounterConfig:
     dedup_window_s: float = 1.5
     dedup_birth_window_s: float = 0.8
     max_age_s: float = 3.0
+    count_once_per_line: bool = True
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any] | None) -> "CounterConfig":
@@ -166,6 +167,7 @@ class CounterConfig:
             dedup_window_s=max(0.0, float(data.get("dedup_window_s", 1.5))),
             dedup_birth_window_s=max(0.0, float(data.get("dedup_birth_window_s", 0.8))),
             max_age_s=max(0.1, float(data.get("max_age_s", 3.0))),
+            count_once_per_line=bool(data.get("count_once_per_line", True)),
         )
         return cfg
 
@@ -179,10 +181,15 @@ class OutputConfig:
     draw_trails: bool = True
     trail_length: int = 30
     video_codec: str = "mp4v"
+    privacy_blur: str = "plates"           # none | plates | persons | plates_persons
+    plate_band: float = 0.45               # fracción inferior de la caja que se pixela
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any] | None) -> "OutputConfig":
         data = dict(data or {})
+        privacy = str(data.get("privacy_blur", "plates"))
+        if privacy not in ("none", "plates", "persons", "plates_persons"):
+            raise ConfigError("output.privacy_blur debe ser none | plates | persons | plates_persons")
         return cls(
             dir=str(data.get("dir", "outputs/demo")),
             save_video=bool(data.get("save_video", True)),
@@ -191,6 +198,8 @@ class OutputConfig:
             draw_trails=bool(data.get("draw_trails", True)),
             trail_length=max(2, int(data.get("trail_length", 30))),
             video_codec=str(data.get("video_codec", "mp4v")),
+            privacy_blur=privacy,
+            plate_band=min(1.0, max(0.0, float(data.get("plate_band", 0.45)))),
         )
 
 
@@ -260,6 +269,7 @@ class AppConfig:
                 "dedup_window_s": self.counter.dedup_window_s,
                 "dedup_birth_window_s": self.counter.dedup_birth_window_s,
                 "max_age_s": self.counter.max_age_s,
+                "count_once_per_line": self.counter.count_once_per_line,
             },
             "output": {
                 "dir": self.output.dir,
@@ -269,6 +279,8 @@ class AppConfig:
                 "draw_trails": self.output.draw_trails,
                 "trail_length": self.output.trail_length,
                 "video_codec": self.output.video_codec,
+                "privacy_blur": self.output.privacy_blur,
+                "plate_band": self.output.plate_band,
             },
         }
 

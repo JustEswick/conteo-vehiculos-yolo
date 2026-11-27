@@ -247,6 +247,12 @@ def write_comparison_table(
     out_md.parent.mkdir(parents=True, exist_ok=True)
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     rows = list(rows)
+    # Columnas en el orden en que aparecen en las filas (p. ej. "mAP@50 test");
+    # sin filas se usa el encabezado estándar.
+    headers: list[str] = []
+    for row in rows:
+        headers.extend(k for k in row if k not in headers)
+    headers = headers or list(COMPARISON_HEADERS)
 
     def fmt(value: Any, decimals: int = 3) -> str:
         if value is None or value == "":
@@ -255,16 +261,16 @@ def write_comparison_table(
             return f"{value:.{decimals}f}"
         return str(value)
 
-    lines = ["| " + " | ".join(COMPARISON_HEADERS) + " |", "|" + "|".join(["---"] * len(COMPARISON_HEADERS)) + "|"]
+    lines = ["| " + " | ".join(headers) + " |", "|" + "|".join(["---"] * len(headers)) + "|"]
     for row in rows:
-        lines.append("| " + " | ".join(fmt(row.get(h)) for h in COMPARISON_HEADERS) + " |")
+        lines.append("| " + " | ".join(fmt(row.get(h)) for h in headers) + " |")
     out_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     with out_csv.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=COMPARISON_HEADERS)
+        writer = csv.DictWriter(fh, fieldnames=headers)
         writer.writeheader()
         for row in rows:
-            writer.writerow({h: row.get(h, "") for h in COMPARISON_HEADERS})
+            writer.writerow({h: row.get(h, "") for h in headers})
     return out_md, out_csv
 
 

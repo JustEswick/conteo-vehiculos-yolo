@@ -35,6 +35,14 @@ Corte: 25/11/2026. Referencia: `docs/enunciado/proyectos_vision.pdf` (diap. 9–
 
 ### Corregido en esta reestructura
 
+- **Doble conteo por temblor (video propio, ID 3882):** el contador contaba un mismo
+  ID una vez por sentido; ahora una sola vez por línea (`count_once_per_line`), y el
+  regreso queda en `suppressed.csv` como `reverse_crossing`.
+- **mAP del modelo original:** `remap-coco` permite compararlo con el ajustado sobre
+  las mismas imágenes; tabla de 4 modelos con val y test en `experimentos.md` §5.1.
+- **Privacidad:** pixelado de placas (por defecto) y personas (opcional).
+- **Presentación:** sin "Hecho" en experimentos que solo son prueba de humo; dos integrantes.
+
 - **Bug de alias:** `configs/default.yaml` tenía `moto: motocicleta`, así que un
   modelo ajustado (clase `moto`) **descartaba todas las motos**. Por eso el
   experimento 2 daba 0 motos. Se corrigió y se añadió una prueba de regresión;
@@ -97,10 +105,9 @@ Salida: `data/dataset/` + reporte de fuga + conteo de instancias por clase.
 - [ ] **Exp 1:** ajustar `yolo26n` y `yolo26s` con la misma semilla, épocas e `imgsz`;
       guardar curvas (`results.png`) y tiempo de entrenamiento.
 - [ ] **Exp 2:** original vs. ajustado.
-  - [ ] Pendiente de código: evaluar el modelo COCO sobre el dataset de 3 clases
-        **remapeando** `car→auto`, `motorcycle→moto`, `bus→microbús` (hoy no se
-        puede porque los índices no coinciden). Sin esto, la comparación es solo
-        por conteo.
+  - [x] Código: `vehicle_counter remap-coco` permite medir el mAP del modelo COCO
+        sobre el dataset de 3 clases (probado con el sintético, `experimentos.md` §5.1).
+  - [ ] mAP en val y test del original y del ajustado con el dataset propio.
   - [ ] Conteo de ambos modelos sobre el video de test.
 - [ ] **Exp 3:** nano vs. small: mAP en val y test del dataset propio + FPS en GPU y CPU.
 - [ ] Llenar la **tabla comparativa** (un renglón por modelo: original n, original s,
@@ -130,8 +137,9 @@ Salida: `docs/entregables/analisis_errores.md` actualizado.
 
 ### Fase 6 — Privacidad, notebook y presentación
 
-- [ ] **Privacidad:** no publicar placas ni caras. Pendiente de código: desenfoque de la
-      zona de placa / personas en el video anotado y en `crossings/` (hoy no existe).
+- [x] Código de privacidad: `output.privacy_blur` pixela la franja de placas de cada
+      vehículo (por defecto) y, con `plates_persons`, también a las personas.
+- [ ] Revisar a ojo el video anotado antes de mostrarlo (la franja de placas es una heurística).
 - [ ] Notebook: cambiar el video de demo por el enlace al video propio y al dataset
       (Drive/Roboflow), correrlo completo en Colab y guardar con salidas.
 - [ ] Convertir `docs/entregables/presentacion.md` en diapositivas: problema, datos, resultados, demo.
@@ -153,9 +161,9 @@ Salida: `docs/entregables/analisis_errores.md` actualizado.
 Fase 1 (video) ──► Fase 2 (etiquetar) ──► Fase 3 (exp 1–3) ──┐
       │                                                       ├─► Fase 5 (errores) ─► Fase 6 ─► Fase 7
       └──────────────► Fase 4 (5 min, no necesita etiquetas) ─┘
-Código pendiente (remapeo COCO, desenfoque) puede hacerse en paralelo a Fases 1–2.
+Código ya listo: remapeo COCO, privacidad y conteo una vez por línea.
 ```
 
-Reparto sugerido para la pareja: una persona graba y etiqueta (Fases 1–2) mientras la
-otra implementa el remapeo COCO y el desenfoque y prepara el conteo manual; luego
+Reparto sugerido para la pareja: una persona etiqueta (Fase 2) mientras la otra hace
+el conteo manual de 5 min (Fase 4); luego
 ambos revisan resultados y fallas juntos para dominar todo el proyecto.

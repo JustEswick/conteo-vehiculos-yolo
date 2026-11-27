@@ -92,7 +92,7 @@ Con tu propio video: ver las [guías](docs/README.md), empezando por
 | Análisis de errores | [`docs/entregables/analisis_errores.md`](docs/entregables/analisis_errores.md) | 8 fallas en el clip público; falta repetir con el video propio |
 | Presentación | [`docs/entregables/presentacion.md`](docs/entregables/presentacion.md) | Guion listo; faltan diapositivas y ensayo |
 | Exp. 1 — ajuste fino ~150 cuadros | `vehicle_counter train` | Probado con datos sintéticos |
-| Exp. 2 — original vs. ajustado | `scripts/experimentos/run_finetune_comparison.py` | Probado con datos sintéticos |
+| Exp. 2 — original vs. ajustado | `vehicle_counter remap-coco` + `benchmark`, `scripts/experimentos/run_finetune_comparison.py` | mAP val/test y conteo, probados con datos sintéticos |
 | Exp. 3 — nano vs. small | `vehicle_counter benchmark` | Probado (COCO128 + clip público) |
 | Exp. 4 — conteo vs. manual 5 min | `vehicle_counter evaluate` | Probado con 21.5 s (0 % de error) |
 
@@ -108,6 +108,7 @@ y el plan por fases en [`docs/proyecto/estado_y_roadmap.md`](docs/proyecto/estad
 | `python -m vehicle_counter preview --config <yaml> --video <mp4>` | Ver dónde queda la línea |
 | `python -m vehicle_counter evaluate --pred <summary.json> --manual <csv>` | % de error vs. conteo manual |
 | `python -m vehicle_counter extract / split / audit` | Preparar el dataset sin fuga |
+| `python -m vehicle_counter remap-coco --data <data.yaml> --out <dir>` | Medir el modelo COCO original sobre tu dataset |
 | `python -m vehicle_counter train --data <data.yaml>` | Ajuste fino |
 | `python -m vehicle_counter benchmark --weights <a.pt> <b.pt>` | mAP y velocidad |
 
@@ -124,7 +125,7 @@ Cubren geometría de la línea, anti‑doble‑conteo, cambio de ID del tracker,
 
 ## Privacidad y fuentes
 
-- No se publican caras ni placas legibles; los videos, recortes y salidas no se versionan.
+- El video anotado y los recortes pixelan la zona de placas de cada vehículo (y, opcional, a las personas: `output.privacy_blur`). Es una heurística: revisa el video antes de mostrarlo. Videos, recortes y salidas no se versionan.
 - Se usan pesos genéricos COCO (permitido por la ficha); **no** un modelo ya entrenado
   para contar vehículos.
 - Datasets y modelos citados en [`docs/proyecto/fuentes.md`](docs/proyecto/fuentes.md).

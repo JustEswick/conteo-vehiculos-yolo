@@ -90,3 +90,27 @@ def test_default_yaml_aliases_map_to_target_classes():
     targets = set(config.model.target_classes)
     bad = {k: v for k, v in config.model.class_aliases.items() if v not in targets}
     assert not bad, f"alias que no apuntan a clases objetivo: {bad}"
+
+
+def test_cli_parser_builds():
+    """La CLI importa y arma todos los subcomandos (atrapa errores de sintaxis en cli.py)."""
+    from vehicle_counter.cli import build_parser
+
+    parser = build_parser()
+    args = parser.parse_args(["remap-coco", "--data", "a.yaml", "--out", "b"])
+    assert args.func.__name__ == "cmd_remap_coco"
+
+
+def test_model_label_and_training_time(tmp_path):
+    import json as _json
+
+    from vehicle_counter.cli import model_label, training_time_s
+
+    run = tmp_path / "runs" / "detect" / "ajustado_n"
+    (run / "weights").mkdir(parents=True)
+    (run / "training_meta.json").write_text(_json.dumps({"wall_time_s": 194.12}), encoding="utf-8")
+    best = run / "weights" / "best.pt"
+    assert model_label(best) == "ajustado_n"
+    assert model_label("models/yolo26s.pt") == "yolo26s"
+    assert training_time_s(best) == 194.12
+    assert training_time_s("models/yolo26n.pt") is None

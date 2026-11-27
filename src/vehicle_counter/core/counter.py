@@ -57,6 +57,7 @@ class CrossingEvent:
     bbox: BBox
     conf: float
     suppressed: bool = False
+    reason: str = ""  # por qué se suprimió: id_switch | reverse_crossing
 
     def as_row(self) -> dict[str, object]:
         x1, y1, x2, y2 = self.bbox
@@ -76,6 +77,7 @@ class CrossingEvent:
             "x2": round(x2, 2),
             "y2": round(y2, 2),
             "suppressed": self.suppressed,
+            "reason": self.reason,
         }
 
 
@@ -127,7 +129,8 @@ class LineCounter:
     """Cuenta cruces de línea con histéresis y deduplicación espaciotemporal.
 
     Reglas:
-    * Cada track se cuenta como máximo una vez por sentido y línea.
+    * Cada track se cuenta como máximo una vez por línea (``count_once_per_line``);
+      con ``count_once_per_line=False``, una vez por sentido.
     * El cruce se acepta solo si el track acumula ``min_hits`` cuadros.
     * Se exige ``hysteresis_px`` de distancia al otro lado para evitar temblores.
     * Si dos IDs distintos cruzan casi en el mismo punto y momento (cambio de ID
@@ -200,6 +203,10 @@ class LineCounter:
             margin = self.config.segment_margin
             inside = -margin <= line.param(track.point) <= 1.0 + margin
             if state.hits >= self.config.min_hits and inside and direction not in state.counted:
+                # Un vehículo cruza la línea una sola vez: si ya se contó en el otro
+                # sentido, este "cruce de regreso" suele ser temblor de la caja sobre la
+                # línea (no un vehículo nuevo). Se registra como suprimido para auditarlo.
+                reverse = self.config.count_once_per_line and bool(state.counted)
                 event = CrossingEvent(
                     line=line.name,
                     track_id=track.track_id,
@@ -213,8 +220,13 @@ class LineCounter:
                     conf=track.conf,
                 )
                 state.counted.add(direction)
-                if self._is_duplicate(event, state, active_ids):
+                if reverse:
                     event.suppressed = True
+                    event.reason = "reverse_crossing"
+                    self.suppressed.append(event)
+                elif self._is_duplicate(event, state, active_ids):
+                    event.suppressed = True
+                    event.reason = "id_switch"
                     self.suppressed.append(event)
                 else:
                     self.events.append(event)

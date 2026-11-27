@@ -97,7 +97,7 @@ reducir `min_hits` proporcionalmente o interpolar la trayectoria entre muestras.
 
 ---
 
-## Falla 4 — Umbral de confianza y objetos pequeños/lejanos
+## Falla 4 — Umbral de confianza y objetos pequeños/lejanos *(riesgo no observado)*
 
 **Qué pasa:** los vehículos lejanos ocupan pocos píxeles y su confianza baja.
 Con `conf = 0.50` se pierden; con `conf = 0.10` aparecen más falsos positivos.
@@ -169,16 +169,17 @@ para separar microbús de camión; reportar la matriz de confusión.
 
 ---
 
-## Falla 7 — Oclusión y cambio de ID del tracker
+## Falla 7 — Oclusión y cambio de ID del tracker *(riesgo no observado)*
 
 **Qué pasa:** cuando dos vehículos se cruzan o uno tapa a otro, ByteTrack puede
 asignar un ID nuevo al vehículo o intercambiar IDs. El contador podría contar el
 mismo vehículo dos veces.
 
-**Evidencia:** en el demo los IDs cambian entre corridas (`58` vs. `56` en
-`t≈16.8 s`; `56` vs. `54` en `t≈19.2 s`), señal de que el tracker no es
-perfectamente estable. Aun así, `suppressed_duplicates = 0`: no hubo doble
-conteo en este clip.
+**Evidencia:** en este clip **no se observó**: `suppressed_duplicates = 0` y
+ningún vehículo se contó dos veces. (Que los números de ID cambien entre corridas
+distintas, p. ej. `58` vs. `56` en `t≈16.8 s`, es normal y no indica inestabilidad.)
+Se documenta como riesgo porque el mecanismo existe y está probado en
+`tests/test_counter.py`.
 
 **Cómo lo mitiga el código:** `_is_duplicate` solo suprime si:
 
@@ -215,6 +216,28 @@ si el video es corto; revisar los extremos manualmente.
 
 ---
 
+## Falla 9 — El mismo vehículo contado dos veces por temblor (video propio)
+
+**Qué pasa:** en el video propio de 5 min (Colab, YOLO26n), el **ID 3882** se contó
+bajando en `t = 276.54 s` y subiendo en `t = 276.87 s`. En 0.3 s un vehículo no
+regresa: la caja "tembló" sobre la línea más de los 4 px de histéresis. El ID 4631
+también aparece contado en ambos sentidos (`t = 247.5 s` y `260.1 s`).
+
+**Evidencia:** `events.csv` de esa corrida (filas con `track_id` 3882 y 4631).
+
+**Causa:** el contador permitía contar un mismo ID **una vez por sentido**. Un
+regreso aparente sobre la línea sumaba un segundo vehículo.
+
+**Efecto:** sobreconteo (+1 por cada caso; al menos +2 en los 63 del video).
+
+**Mitigación (aplicada):** `counter.count_once_per_line: true` cuenta cada ID una
+sola vez por línea. El cruce de regreso ya no suma y queda en `suppressed.csv` con
+`reason = reverse_crossing` para auditarlo. Prueba de regresión:
+`tests/test_counter.py::test_reverse_crossing_by_jitter_counted_once`. Pendiente:
+volver a correr el video de 5 min y confirmar el nuevo total contra el conteo manual.
+
+---
+
 ## Tabla resumen de fallas
 
 | # | Falla | Evidencia | Efecto | Mitigación |
@@ -222,11 +245,12 @@ si el video es corto; revisar los extremos manualmente.
 | 1 | Vehículo ya sobre la línea al inicio | `boundary_t0.jpg` | Subconteo (9 vs. 10) | Empezar antes / documentar |
 | 2 | Posición de la línea | `sensitivity.md` | Total 7–10 según `y` (±22 %) | Línea en zona estable |
 | 3 | `stride` alto | `sensitivity.md` | `stride_5`: 6/9 (pierde 3) | `stride = 1` |
-| 4 | `conf` alto | `sensitivity.md` | Pierde objetos lejanos | `conf ≈ 0.25–0.35` |
+| 4 | `conf` alto *(no observado)* | `sensitivity.md` | Sin efecto en este clip | `conf ≈ 0.25–0.35` |
 | 5 | Resolución baja | `sensitivity.md` | Pierde objetos pequeños | 1280 px / tiling |
 | 6 | Confusión de clase | Recorte camión + mAP | Cambia conteo por clase | Ajuste fino / reglas |
-| 7 | Oclusión / cambio de ID | IDs 58/56, 56/54 | Doble conteo potencial | Dedup / ReID |
+| 7 | Oclusión / cambio de ID *(no observado)* | `suppressed = 0` | Doble conteo potencial | Dedup / ReID |
 | 8 | Entrada/salida en bordes | `zoom_21.20.jpg` | Subconteo puntual | Márgenes / `min_hits` |
+| 9 | Doble conteo por temblor (video propio) | `events.csv`, ID 3882 | Sobreconteo (+2 o más) | Contar una vez por línea (aplicado) |
 
 ---
 

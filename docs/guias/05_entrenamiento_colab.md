@@ -33,9 +33,19 @@ menos épocas o más datos). `--patience 20` detiene el entrenamiento si no mejo
   `models/yolo26n.pt` y con `runs/detect/ajustado_n/weights/best.pt` sobre el video de
   test y el mismo conteo manual.
 - **Por mAP:** el modelo original tiene 80 clases COCO; sus índices no coinciden con
-  `auto/moto/microbús`, así que hoy no se puede validar directo en tu `data.yaml`.
-  Está pendiente un remapeo `car→auto`, `motorcycle→moto`, `bus→microbús` (ver
-  [`estado_y_roadmap.md`](../proyecto/estado_y_roadmap.md)).
+  `auto/moto/microbús`. `remap-coco` copia tu dataset con los índices de COCO
+  (`auto→car`, `moto→motorcycle`, `microbús→bus`) para medir **las mismas imágenes y
+  cajas**:
+
+  ```bash
+  python -m vehicle_counter remap-coco --data data/dataset/data.yaml --out data/dataset_coco
+  python -m vehicle_counter benchmark --weights models/yolo26n.pt models/yolo26s.pt --data data/dataset_coco/data.yaml --classes 2 3 5 --split val --out outputs/reports/orig_val
+  python -m vehicle_counter benchmark --weights models/yolo26n.pt models/yolo26s.pt --data data/dataset_coco/data.yaml --classes 2 3 5 --split test --out outputs/reports/orig_test
+  ```
+
+  La tabla nombra a cada modelo ajustado por su corrida (`ajustado_n`) y toma el
+  tiempo de entrenamiento de `training_meta.json`. Ejemplo completo con datos
+  sintéticos en [`experimentos.md` §5.1](../entregables/experimentos.md).
 
 ## Experimento 3 — Nano vs. small (precisión y velocidad)
 

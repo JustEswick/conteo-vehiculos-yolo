@@ -34,6 +34,7 @@ counter:
   dedup_window_s: 1.5
   dedup_birth_window_s: 0.8
   max_age_s: 3.0
+  count_once_per_line: true        # un vehículo cuenta una sola vez por línea (evita ida+vuelta por temblor)
 
 output:
   dir: outputs/demo
@@ -43,3 +44,5 @@ output:
   draw_trails: true
   trail_length: 30
   video_codec: mp4v
+  privacy_blur: plates            # none | plates | persons | plates_persons (personas = 2.ª inferencia, más lento)
+  plate_band: 0.45                 # fracción inferior de la caja del vehículo que se pixela

@@ -15,9 +15,10 @@ src/vehicle_counter/
 │   └── tracker.py         Tracker IoU de respaldo (ByteTrack viene de Ultralytics)
 ├── video/                 ¿Cómo se procesa un video completo?
 │   ├── pipeline.py        Lee cuadros → detecta/sigue → cuenta → escribe salidas
-│   └── annotate.py        Dibuja cajas, IDs, línea, contadores y HUD
+│   ├── annotate.py        Dibuja cajas, IDs, línea, contadores y HUD
+│   └── privacy.py         Pixela placas (franja inferior del vehículo) y personas
 ├── dataset/               ¿De dónde salen los datos de entrenamiento?
-│   ├── dataset.py         Extrae cuadros, split por sesión, auditoría de fuga y etiquetas
+│   ├── dataset.py         Extrae cuadros, split por sesión, auditoría de fuga, remapeo a COCO
 │   └── synthetic.py       Escena sintética con verdad conocida (pruebas sin GPU)
 └── experiments/           ¿Qué tan bien funciona?
     ├── finetune.py        Entrenamiento, validación (mAP) y latencia
@@ -72,6 +73,7 @@ a todos.
 | `extract` | `dataset/dataset.py` | Sacar cuadros para etiquetar |
 | `split` | `dataset/dataset.py` | Armar el dataset YOLO sin fuga |
 | `audit` | `dataset/dataset.py` | Validar etiquetas |
+| `remap-coco` | `dataset/dataset.py` | Copiar el dataset con índices COCO para medir el modelo original |
 | `train` | `experiments/finetune.py` | Ajuste fino |
 | `benchmark` | `experiments/finetune.py` | mAP + velocidad de varios modelos |
 | `synthetic` | `dataset/synthetic.py` | Demo de punta a punta sin GPU |

@@ -32,7 +32,7 @@ Mapeo de cada requisito de la ficha del curso a su implementación y evidencia.
 | Sin fuga de datos (split por sesión/video) | `src/vehicle_counter/dataset.py`, `leakage_report.json` (`ok: true`) |
 | Curvas de entrenamiento | `runs/detect/*/results.png` · `docs/figures/training_*.png` |
 | Citar datasets y modelos | `docs/proyecto/fuentes.md` |
-| Privacidad (sin placas/caras legibles) | Recortes no versionados (`.gitignore`), nota en `docs/proyecto/fuentes.md` §6 |
+| Privacidad (sin placas/caras legibles) | `output.privacy_blur` pixela placas (y personas, opcional) en video y recortes; recortes no versionados; `docs/proyecto/fuentes.md` §6 |
 | Pesos genéricos permitidos (COCO), no un modelo ya entrenado para la tarea | `docs/proyecto/fuentes.md` §1 |
 
 ## Rúbrica (pesos)

@@ -17,6 +17,7 @@ from .dataset.dataset import (
     leakage_report,
     materialize_dataset,
     read_manifest,
+    remap_to_coco,
     split_by_session,
     validate_labels,
 )
@@ -179,12 +180,12 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
         results["models"].append(entry)
 
         row = {
-            "Modelo": Path(weights).stem,
-            "mAP@50 val": entry.get("map50"),
-            "mAP@50-95 val": entry.get("map50_95"),
+            "Modelo": model_label(weights),
+            f"mAP@50 {args.split}": entry.get("map50"),
+            f"mAP@50-95 {args.split}": entry.get("map50_95"),
             "Precisión": entry.get("precision"),
             "Recall": entry.get("recall"),
-            "Tiempo entreno (s)": train_times.get(Path(weights).stem),
+            "Tiempo entreno (s)": train_times.get(model_label(weights), training_time_s(weights)),
             "Latencia (ms/cuadro)": entry.get("latency_ms_mean"),
             "FPS": entry.get("fps"),
             "Notas": args.notes or "",
@@ -202,6 +203,27 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     for row in rows:
         print(row)
     return 0
+
+
+def model_label(weights: str | Path) -> str:
+    """Nombre legible: ``runs/detect/ajustado_n/weights/best.pt`` -> ``ajustado_n``."""
+    path = Path(weights)
+    if path.stem in ("best", "last") and path.parent.name == "weights":
+        return path.parent.parent.name
+    return path.stem
+
+
+def training_time_s(weights: str | Path) -> float | None:
+    """Lee ``wall_time_s`` de ``training_meta.json`` junto a los pesos, si existe."""
+    path = Path(weights)
+    meta = path.parent.parent / "training_meta.json" if path.parent.name == "weights" else None
+    if meta is None or not meta.exists():
+        return None
+    try:
+        value = json.loads(meta.read_text(encoding="utf-8")).get("wall_time_s")
+        return float(value) if value is not None else None
+    except (ValueError, OSError):
+        return None
 
 
 def cmd_extract(args: argparse.Namespace) -> int:
@@ -238,6 +260,16 @@ def cmd_split(args: argparse.Namespace) -> int:
     print(f"data.yaml: {data_yaml}")
     print("Fuga de datos:", "NINGUNA" if report["ok"] else "REVISAR")
     return 0 if report["ok"] else 2
+
+
+def cmd_remap_coco(args: argparse.Namespace) -> int:
+    info = remap_to_coco(args.data, args.out)
+    print(json.dumps(info, indent=2, ensure_ascii=False))
+    classes = " ".join(str(c) for c in info["coco_classes"])
+    print("\nValida el modelo ORIGINAL (COCO) sobre las mismas imágenes con:")
+    print(f"  python -m vehicle_counter benchmark --weights models/yolo26n.pt models/yolo26s.pt "
+          f"--data {info['data_yaml']} --classes {classes} --split test")
+    return 0
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -443,6 +475,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--labels", required=True)
     p.add_argument("--nc", type=int, default=3)
     p.set_defaults(func=cmd_audit)
+
+    # remap-coco
+    p = sub.add_parser("remap-coco", help="copia el dataset con índices COCO para validar el modelo original")
+    p.add_argument("--data", required=True, help="data.yaml del dataset propio")
+    p.add_argument("--out", required=True, help="carpeta del dataset remapeado")
+    p.set_defaults(func=cmd_remap_coco)
 
     # synthetic
     p = sub.add_parser("synthetic", help="demo sin GPU con verdad conocida")

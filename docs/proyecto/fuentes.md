@@ -76,7 +76,9 @@ final se debe grabar un video propio (ver README, sección 4).
 
 - No se publican placas ni caras legibles. El video de ejemplo es una autopista
   sin personas identificables.
-- Si se graba un video propio en la calle, se recomienda difuminar placas y
-  rostros antes de subir el material al repositorio o a Colab.
+- Con video propio, el pipeline pixela por defecto la franja inferior de cada
+  vehículo, donde van las placas (`output.privacy_blur: plates`); con
+  `plates_persons` también pixela a las personas. Es una heurística: revisa el video
+  anotado antes de mostrarlo o publicarlo.
 - Los recortes de auditoría (`outputs/*/crossings/*.jpg`) pueden contener placas;
   no se versionan en git (ver `.gitignore`).

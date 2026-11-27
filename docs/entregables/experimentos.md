@@ -206,18 +206,37 @@ Se compara `yolo26n.pt` **original** (COCO, 80 clases) contra los modelos
 **ajustados** con las 3 clases del proyecto (`auto`, `moto`, `microbús`). Se usan
 dos vistas complementarias.
 
-### 5.1 mAP en validación sintética
+### 5.1 Tabla comparativa: mAP en validación y prueba (sintético, mismas imágenes)
 
-| Modelo | Clases | mAP@50 | mAP@50-95 | Precisión | Recall |
-|---|---|---:|---:|---:|---:|
-| `yolo26n` (COCO, original) | 80 | — | — | — | — |
-| `yolo26n` ajustado | 3 | **0.940** | **0.688** | 0.902 | 0.933 |
-| `yolo26s` ajustado | 3 | **0.995** | **0.809** | 0.984 | 0.981 |
+Para medir el modelo original sobre **las mismas imágenes y cajas** que el ajustado,
+el dataset se copia con los índices de COCO (`auto→car`, `moto→motorcycle`,
+`microbús→bus`) y se valida limitando las métricas a esas clases:
 
-El modelo COCO original **no** se puede validar directamente con un `data.yaml`
-de 3 clases: sus índices `0/1/2` son `person/bicycle/car`, no
-`auto/moto/microbús`. Comparar mAP así sería engañoso, por eso la comparación
-honesta original vs. ajustado se hace por **conteo** (5.2).
+```bash
+python -m vehicle_counter remap-coco --data data/synthetic_dataset/data.yaml --out data/synthetic_dataset_coco
+python -m vehicle_counter benchmark --weights models/yolo26n.pt models/yolo26s.pt   --data data/synthetic_dataset_coco/data.yaml --classes 2 3 5 --split test --imgsz 320
+python -m vehicle_counter benchmark   --weights runs/detect/synthetic_n/weights/best.pt runs/detect/synthetic_s/weights/best.pt   --data data/synthetic_dataset/data.yaml --split test --imgsz 320
+```
+
+Un renglón por modelo (mismas 30 imágenes de val y 30 de test, `imgsz = 320`, CPU):
+
+| Modelo | mAP@50 val | mAP@50‑95 val | mAP@50 test | mAP@50‑95 test | Precisión test | Recall test | Tiempo entreno | Latencia CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `yolo26n` original (COCO) | 0.248 | 0.129 | 0.245 | 0.117 | 0.228 | 0.419 | — | ~84 ms |
+| `yolo26s` original (COCO) | 0.178 | 0.109 | 0.251 | 0.140 | 0.615 | 0.320 | — | ~208 ms |
+| `yolo26n` ajustado | 0.940 | 0.688 | 0.947 | 0.695 | 0.900 | 0.942 | 194 s | ~81 ms |
+| `yolo26s` ajustado | 0.995 | 0.809 | 0.995 | 0.777 | 0.979 | 0.980 | 422 s | ~204 ms |
+
+Fuentes: `outputs/reports/orig_{val,test}/` y `outputs/reports/ajust_{val,test}/`.
+
+**Lectura:** el original casi no reconoce los vehículos sintéticos (mAP@50 ≈ 0.25):
+son dibujos sencillos, muy distintos de las fotos de COCO. El ajuste fino sube el
+mAP@50 de prueba a 0.95–0.995. Small mejora el mAP@50‑95 de validación (+0.12),
+pero en prueba la ventaja baja a +0.08 y tarda 2.2× más en entrenar y ~2.5× más por
+cuadro. Val y test dan cifras parecidas, señal de que no hay fuga entre sesiones.
+
+> ⚠️ Es una **prueba de humo**: valida el método de comparación, no el desempeño en
+> la calle. Con el dataset propio se corren exactamente los mismos comandos.
 
 ### 5.2 Conteo en el video sintético (verdad conocida)
 

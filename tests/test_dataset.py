@@ -136,3 +136,49 @@ def test_leakage_report_ok(tmp_path: Path):
     report = leakage_report(rows, {"train": ["s1"], "val": ["s2"], "test": []}, check_hashes=True)
     assert report["ok"] is True
     assert json.dumps(report)  # serializable
+
+
+def test_remap_to_coco_rewrites_class_ids(tmp_path):
+    import yaml
+
+    from vehicle_counter.dataset.dataset import COCO_NAMES, remap_to_coco
+
+    root = tmp_path / "ds"
+    for split in ("train", "val"):
+        (root / "images" / split).mkdir(parents=True)
+        (root / "labels" / split).mkdir(parents=True)
+        (root / "images" / split / f"{split}_0.jpg").write_bytes(b"x")
+    (root / "labels" / "val" / "val_0.txt").write_text(
+        "0 0.5 0.5 0.1 0.1\n1 0.2 0.2 0.1 0.1\n2 0.7 0.7 0.2 0.2\n", encoding="utf-8"
+    )
+    data_yaml = root / "data.yaml"
+    data_yaml.write_text(yaml.safe_dump({
+        "path": str(root), "train": "images/train", "val": "images/val",
+        "nc": 3, "names": {0: "auto", 1: "moto", 2: "microbús"},
+    }, allow_unicode=True), encoding="utf-8")
+
+    info = remap_to_coco(data_yaml, tmp_path / "coco")
+
+    assert info["coco_classes"] == [2, 3, 5]
+    assert info["class_mapping"] == {"auto": "car", "moto": "motorcycle", "microbús": "bus"}
+    labels = (tmp_path / "coco" / "labels" / "val" / "val_0.txt").read_text(encoding="utf-8").split()
+    assert labels[0::5] == ["2", "3", "5"]
+    # imagen sin etiqueta -> archivo vacío (imagen sin vehículos)
+    assert (tmp_path / "coco" / "labels" / "train" / "train_0.txt").read_text(encoding="utf-8") == ""
+    out = yaml.safe_load((tmp_path / "coco" / "data.yaml").read_text(encoding="utf-8"))
+    assert out["nc"] == 80 and out["names"][2] == "car" and len(COCO_NAMES) == 80
+    assert "test" not in out
+
+
+def test_remap_to_coco_rejects_unknown_class(tmp_path):
+    import pytest
+    import yaml
+
+    from vehicle_counter.dataset.dataset import remap_to_coco
+
+    (tmp_path / "images" / "val").mkdir(parents=True)
+    data_yaml = tmp_path / "data.yaml"
+    data_yaml.write_text(yaml.safe_dump({"path": str(tmp_path), "val": "images/val", "names": ["bicicleta"]}),
+                         encoding="utf-8")
+    with pytest.raises(ValueError, match="bicicleta"):
+        remap_to_coco(data_yaml, tmp_path / "out")
