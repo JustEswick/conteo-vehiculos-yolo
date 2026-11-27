@@ -3,6 +3,18 @@
 Requisito previo: dataset propio en `data/dataset/` con `data.yaml` y
 `leakage_report.json` con `"ok": true` (ver [guía 03](03_etiquetado.md)).
 
+## La forma rápida: sección 10 del notebook
+
+El notebook de Colab (`notebooks/conteo_vehiculos_colab.ipynb`) hace todo este flujo:
+
+1. Sube a Google Drive la carpeta (o un `.zip`) que generó `vehicle_counter split`
+   (`data.yaml`, `images/`, `labels/`, `leakage_report.json`).
+2. En la celda 10.1 apunta `DATASET_SOURCE` a esa carpeta y ejecuta 10.1 → 10.5.
+3. La tabla comparativa (4 modelos × val y test + tiempo de entrenamiento) queda en
+   `outputs/reports/ajustado/tabla_comparativa.md`; cópiala a `docs/entregables/experimentos.md`.
+
+Las secciones siguientes explican lo que hace cada celda, por si quieres correrlo a mano.
+
 ## Condiciones comparables (lo que evalúa la rúbrica)
 
 Todos los modelos se entrenan y miden con **lo mismo**: mismo `data.yaml`, misma

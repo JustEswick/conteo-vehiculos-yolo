@@ -59,7 +59,7 @@ Leyenda de entregables: **D** = Datos (20 %) · **E1–E4** = experimentos ·
 | [ ] | Conteo manual integrante B | `manual_count_B.csv` | `outputs/mi_calle_n/` | Ídem | E4 |
 | [ ] | Conteo conciliado + casos dudosos | `manual_count.csv` + notas | `outputs/mi_calle_n/` | Diferencias A vs. B explicadas | E4, AE |
 
-## Fase 4 — Corridas en Colab ([guía 05](../guias/05_entrenamiento_colab.md))
+## Fase 4 — Corridas en Colab ([guía 05](../guias/05_entrenamiento_colab.md), sección 10 del notebook)
 
 | ✓ | Qué generar | Dónde | Cómo verificar | Alimenta |
 |---|---|---|---|---|
