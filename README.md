@@ -58,8 +58,7 @@ Con tu propio video: ver las [guías](docs/README.md), empezando por
 │   └── experiments/         ajuste fino, benchmark, % de error, reportes
 ├── scripts/
 │   ├── datos/               descargar demo, vista previa de línea, plantilla de conteo manual
-│   ├── experimentos/        original vs. ajustado, sensibilidad
-│   └── herramientas/        genera el notebook de Colab
+│   └── experimentos/        original vs. ajustado, sensibilidad
 ├── tests/                   pruebas (`python -m pytest -q`)
 ├── notebooks/               notebook de Colab (entregable 1)
 ├── docs/
@@ -88,7 +87,7 @@ Con tu propio video: ver las [guías](docs/README.md), empezando por
 
 | Ficha del curso | Dónde | Estado |
 |---|---|---|
-| Notebook de Colab | [`notebooks/conteo_vehiculos_colab.ipynb`](notebooks/conteo_vehiculos_colab.ipynb) | Funciona con el clip público; falta apuntar a los datos propios |
+| Notebook de Colab | [`notebooks/conteo_vehiculos_colab.ipynb`](notebooks/conteo_vehiculos_colab.ipynb) | Clona el repo y corre con video propio desde Drive; faltan dataset y conteo manual |
 | Tabla comparativa | [`docs/entregables/experimentos.md`](docs/entregables/experimentos.md) | Con datos sintéticos/públicos; falta la versión con datos propios |
 | Análisis de errores | [`docs/entregables/analisis_errores.md`](docs/entregables/analisis_errores.md) | 8 fallas en el clip público; falta repetir con el video propio |
 | Presentación | [`docs/entregables/presentacion.md`](docs/entregables/presentacion.md) | Guion listo; faltan diapositivas y ensayo |

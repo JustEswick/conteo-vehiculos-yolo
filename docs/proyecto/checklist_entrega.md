@@ -9,7 +9,7 @@ Mapeo de cada requisito de la ficha del curso a su implementación y evidencia.
 
 | # | Entregable | Dónde está | Estado |
 |---|---|---|---|
-| 1 | Notebook de Colab que corre completo | `notebooks/conteo_vehiculos_colab.ipynb` | ✅ autocontenido (demo, evaluación, ajuste fino, n/s) |
+| 1 | Notebook de Colab que corre completo | `notebooks/conteo_vehiculos_colab.ipynb` | ✅ clona el repo; demo, video propio desde Drive, evaluación, ajuste fino, velocidad n/s |
 | 2 | Tabla comparativa (un renglón por modelo, mAP/precisión val y test, tiempo de entrenamiento) | `docs/entregables/experimentos.md` §4–6 · `docs/entregables/presentacion.md` diap. 7 · `outputs/reports/comparison.md` | ✅ |
 | 3 | Análisis de errores con ≥5 fallas explicadas | `docs/entregables/analisis_errores.md` (8 fallas + tablas de sensibilidad) | ✅ |
 | 4 | Presentación breve (problema, datos, resultados, demo) | `docs/entregables/presentacion.md` (11 diapositivas) | ✅ |

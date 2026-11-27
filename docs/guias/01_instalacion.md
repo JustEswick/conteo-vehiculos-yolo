@@ -32,8 +32,9 @@ Ultralytics los descarga solos la primera vez que se usan `models/yolo26n.pt` o
 
 1. Abre `notebooks/conteo_vehiculos_colab.ipynb` en Colab.
 2. *Entorno de ejecución → Cambiar tipo → GPU (T4)*.
-3. Ejecuta todas las celdas. El notebook es autocontenido: instala dependencias,
-   descarga el video de demo y corre conteo, evaluación, ajuste fino y nano vs. small.
+3. Ejecuta las celdas en orden. El notebook instala dependencias, **clona este
+   repositorio** y usa el paquete real: video de demo o propio (Drive), conteo,
+   evaluación contra conteo manual, ajuste fino y velocidad nano vs. small.
 
 Para usar **tus** datos en Colab, sube el video y el dataset a Google Drive y cambia
 las rutas de la celda de datos (ver [guía 05](05_entrenamiento_colab.md)).

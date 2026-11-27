@@ -58,9 +58,8 @@ a todos.
 | `configs/` | YAML: `default.yaml` (valores base), `demo_vehicles.yaml` (clip público) |
 | `scripts/datos/` | Descarga del demo, vista previa de línea, plantilla de conteo manual, dataset sintético |
 | `scripts/experimentos/` | Original vs. ajustado, sensibilidad (análisis de errores) |
-| `scripts/herramientas/` | Genera el notebook de Colab |
 | `tests/` | Pruebas unitarias y de integración (`python -m pytest -q`) |
-| `notebooks/` | Notebook de Colab (entregable 1), autocontenido |
+| `notebooks/` | Notebook de Colab (entregable 1); clona este repositorio y usa el paquete real |
 
 ## Comandos de la CLI
 

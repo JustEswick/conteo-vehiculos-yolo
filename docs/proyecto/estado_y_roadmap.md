@@ -20,7 +20,7 @@ Corte: 25/11/2026. Referencia: `docs/enunciado/proyectos_vision.pdf` (diap. 9–
 | Entrenamiento y benchmark (mAP + latencia) | `finetune.py` | ✅ |
 | CLI (`count`, `extract`, `split`, `audit`, `train`, `benchmark`, …) | `cli.py` | ✅ |
 | Pruebas | `tests/` | ✅ 49 pasan |
-| Notebook de Colab | `notebooks/conteo_vehiculos_colab.ipynb` | ✅ (generado por `scripts/herramientas/build_notebook.py`) |
+| Notebook de Colab | `notebooks/conteo_vehiculos_colab.ipynb` | ✅ clona el repo; probado en Colab con video propio de 5 min |
 
 ### Resultados — solo de prueba, no con datos propios
 
