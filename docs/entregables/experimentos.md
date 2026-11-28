@@ -7,25 +7,93 @@ Este documento reúne los cuatro experimentos pedidos por la ficha del proyecto:
 3. Nano vs. small (precisión y velocidad).
 4. Conteo automático vs. conteo manual (% de error).
 
-> **Transparencia:** el proyecto no incluye un dataset real etiquetado de 150
-> cuadros porque el video final lo aporta el autor. Para que los experimentos
-> sean reproducibles y verificables, se incluye un **dataset sintético de 150
-> imágenes** con las tres clases y split por sesión. Sus métricas se marcan como
-> **prueba de humo**: demuestran que el pipeline de entrenamiento/validación
-> funciona, pero **no** sustituyen los resultados sobre datos reales. El demo real
-> (sección 2) sí usa un video real.
+> **Dónde están los resultados reales:** la sección 0 usa **nuestros videos y
+> etiquetas** (notebook `Proyecto6.ipynb`). Las secciones 2 a 6 son la prueba de humo
+> con un clip público y un dataset sintético: demuestran que el pipeline funciona,
+> pero **no** son resultados del proyecto.
+
+---
+
+## 0. Resultados con datos propios
+
+### 0.1 Dataset
+
+Export de Roboflow "Vehículos de tráfico v1" (formato YOLOv8), cuadros de 7 videos propios. Roboflow
+duplicó las imágenes de **train** con aumento (brillo ±10 %, desenfoque ≤ 1 px); val y test no tienen copias.
+Los cuadros de `Demo` se **excluyen** del dataset: `Demo.mp4` queda como video nunca visto para la demo en vivo.
+
+| Split | Sesiones | Imágenes | auto | moto | microbús | Resolución |
+|---|---|---:|---:|---:|---:|---|
+| train | Sesion_02, Sesion_03, Sesion_04, Sesion_noche | 300 (150 × 2) | 1206 | 26 | 222 | 1920×1080, 1032×576, 848×476 |
+| val | Sesion_01 | 30 | 455 | 5 | 2 | 1920×1080 |
+| test | Sesion_05 | 30 | 265 | 2 | **0** | 848×476 |
+
+Fuga de datos: ninguna sesión repetida entre splits; el hash perceptual no encontró casi‑duplicados
+(umbral 5; a distancia 6 aparece un par Sesion_03↔Sesion_05 que son escenas distintas).
+**Limitación:** moto y microbús tienen ≤ 5 instancias en val/test, así que su mAP no es confiable y el de
+microbús en test no se puede calcular. Por eso se reporta además el mAP de **auto** por separado.
+
+### 0.2 Tabla comparativa (experimentos 1–3)
+
+Corrida completa de `notebooks/proyecto6_conteo_vehiculos.ipynb` en Colab (GPU Tesla T4). Entrenamiento:
+50 épocas máx., `imgsz 640`, `batch 16`, semilla 0, `patience 20`, mismos datos para n y s. El modelo
+original se mide con las etiquetas remapeadas a COCO (auto→car, moto→motorcycle, microbús→bus) sobre
+**las mismas imágenes y cajas**. Los mAP se reprodujeron idénticos en dos corridas independientes.
+
+| Modelo | mAP@50 val | mAP@50‑95 val | mAP@50‑95 **auto** val | mAP@50 test | mAP@50‑95 test | mAP@50‑95 **auto** test | Tiempo entreno | FPS GPU (T4) | FPS CPU* | Error conteo 5 min |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `yolo26n` original | 0.536 | 0.429 | 0.371 | 0.606 | 0.433 | 0.764 | — | 70.9 | **7.3** | 37.6 % |
+| `yolo26s` original | **0.687** | **0.551** | **0.539** | 0.541 | 0.421 | **0.792** | — | 55.8 | 2.4 | **34.4 %** |
+| `yolo26n` ajustado | 0.373 | 0.251 | 0.385 | **0.947** | 0.460 | 0.663 | 213 s | **74.7** | 5.5 | 39.8 % |
+| `yolo26s` ajustado | 0.551 | 0.376 | 0.475 | 0.721 | **0.551** | 0.748 | 393 s | 60.5 | 2.6 | 38.7 % |
+
+\*CPU de Colab (2 núcleos). Latencia medida con 30 cuadros de Sesion_01 a 1280 px, `imgsz 960`.
+
+**Lectura:**
+
+- **El promedio de clases engaña; la columna `auto` es la confiable.** moto y microbús tienen ≤ 5
+  instancias en val/test: acertar las 2 motos de test da AP = 1.0 y sube el promedio. Por eso nano ajustado
+  parece ganar en test (mAP@50 0.947) aunque en `auto` cae de 0.764 a 0.663.
+- **El ajuste fino no superó al modelo original en autos** (experimento 2). En test, small original obtiene
+  0.792 contra 0.748 del ajustado; en val solo nano ajustado mejora apenas (0.385 vs. 0.371). La pérdida de
+  validación fue mínima en la **época 1** y nano se detuvo por *early stopping* en la 26 (mejor época: 6):
+  con 150 cuadros únicos de 4 sesiones el modelo se especializa en esas escenas y pierde parte de lo que COCO
+  ya sabía de autos pequeños y lejanos. Lo que sí aporta el ajuste es **nombrar las clases del proyecto**
+  (microbús en lugar de bus/truck), algo que el original no puede hacer.
+- **Nano vs. small** (experimento 3): small tiene mejor mAP en casi todo, cuesta ~1.3× en GPU (56–60 vs.
+  71–75 FPS, ambos sobrados para tiempo real) y ~3× en CPU (2.4–2.6 vs. 5.5–7.3 FPS). En el conteo la ventaja
+  de small es pequeña (34.4 % vs. 37.6 % en originales).
+
+### 0.3 Conteo de 5 minutos vs. manual (experimento 4)
+
+Video: `Sesion_01.mp4` (300 s, 9090 cuadros, cámara fija elevada sobre la avenida), línea en `y = 0.60`.
+Conteo manual hecho por los dos integrantes por separado y conciliado. **Limitación:** Sesion_01 es la sesión
+de *val* del dataset (no se entrenó con ella, pero sí se usó para elegir la mejor época); es el único video de
+5 min continuos (Sesion_05, la de test, dura 59 s).
+
+| Modelo | auto | moto | microbús | camión | Total | Error total | Error auto |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `yolo26n` original | 54 | 3 | 0 | 1 | 58 | 37.6 % | 35.7 % |
+| `yolo26s` original | 56 | 3 | 0 | 2 | 61 | **34.4 %** | 33.3 % |
+| `yolo26n` ajustado | 56 | 0 | 0 | 0 | 56 | 39.8 % | 33.3 % |
+| `yolo26s` ajustado | 55 | 2 | 0 | 0 | 57 | 38.7 % | 34.5 % |
+| **Manual (A / B / conciliado)** | 85 / 84 / **84** | 5 | 2 | 2 | **93** | — | — |
+
+**Lectura:** los cuatro modelos cuentan **casi lo mismo** (56–61) y todos quedan ~35 % por debajo del manual.
+Si la causa fuera el detector, los modelos diferirían mucho más entre sí. La sensibilidad (celda 10.1, primer
+minuto) apunta a la **geometría de la línea**: subirla de `y = 0.60` a `0.55` cambia el conteo de 14 a 17
+(+21 %), mientras que stride, confianza, ancho de proceso e `imgsz` no lo mueven. Ver el análisis de errores.
 
 ---
 
 ## 1. Resumen
 
-| # | Experimento | Datos | Resultado principal |
+| # | Experimento | Datos propios (sección 0) | Prueba de humo (secciones 2–6) |
 |---|---|---|---|
-| 0 | Demo real | `vehicles.mp4` (4K, 21.5 s) | 9/9 vehículos, **0 % error**, ~6.3 FPS CPU |
-| 1 | Ajuste fino | 150 imágenes sintéticas, 3 clases | Ver sección 4 |
-| 2 | Original vs. ajustado | Val sintética (split por sesión) | Ver sección 5 |
-| 3 | Nano vs. small | COCO128 + video real | Ambos 9/9; nano 1.8× más rápido |
-| 4 | Automático vs. manual | `vehicles.mp4` | **0 % error** (9 vs. 9) |
+| 1 | Ajuste fino | 150 cuadros únicos de 4 sesiones (300 con aumento); 213 s (n) y 393 s (s) en T4 | 150 imágenes sintéticas |
+| 2 | Original vs. ajustado | En `auto` el original gana (test 0.792 vs. 0.748) | Ajustado gana (sintético) |
+| 3 | Nano vs. small | Small mejor mAP; nano 1.3× más rápido en GPU y ~3× en CPU | Ambos 9/9; nano 1.8× más rápido |
+| 4 | Automático vs. manual | 56–61 vs. 93 (error 34–40 %); mejor: small original | 0 % error en `vehicles.mp4` (9 vs. 9) |
 
 ---
 

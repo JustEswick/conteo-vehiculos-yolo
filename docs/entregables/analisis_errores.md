@@ -5,6 +5,82 @@ evidencia del video real y experimentos de sensibilidad. No basta con decir
 "el modelo se equivoca": cada falla se documenta con su causa, su efecto en el
 conteo y una mitigación.
 
+## A. Fallas en nuestro video (Sesion_01, corrida de Colab)
+
+Evidencia: `notebooks/proyecto6_conteo_vehiculos.ipynb`, celdas 8.2 (conteo de 5 min con 4 modelos),
+10.1 (sensibilidad, primer minuto, `ajustado_n`) y 10.2 (cruces suprimidos y de menor confianza).
+Las secciones B en adelante son el análisis previo con el clip público `vehicles.mp4`.
+
+### A1 — Subconteo sistemático por la geometría de la línea (efecto principal)
+
+**Qué pasa:** los cuatro modelos cuentan 56–61 vehículos contra 93 del conteo manual (error 34–40 %).
+**Evidencia:** tabla de la celda 8.2; sensibilidad de la celda 10.1:
+
+| Variante (1.er minuto) | Línea `y` | Total |
+|---|---:|---:|
+| `base` | 0.60 | 14 |
+| `linea_menos_0.05` | 0.55 | **17** (+21 %) |
+| `linea_mas_0.05` | 0.65 | 14 |
+| `stride_3`, `stride_5`, `conf_0.10`, `conf_0.50`, `ancho_640`, `imgsz_640` | 0.60 | 14 |
+
+**Causa:** modelos muy distintos (nano/small, COCO/ajustado) fallan casi igual, y solo la posición de la
+línea mueve el conteo; el problema es de **geometría**, no de detección. Hipótesis más probable (no
+verificada vehículo por vehículo): en la vista elevada de Sesion_01 parte de los vehículos no cruzan
+`y = 0.60` dentro del cuadro (dan vuelta, se incorporan o salen por un lado), mientras que el conteo
+manual registró todos los que pasan por la avenida.
+**Efecto:** −32 a −37 vehículos en 5 min.
+**Mitigación:** calibrar la línea contra el conteo manual en un minuto distinto, usar una línea por sentido
+de circulación o un polígono en lugar de una línea horizontal, y definir por escrito el criterio del conteo
+manual ("cuenta si cruza la línea amarilla").
+
+### A2 — Clases minoritarias: motos, microbuses y camiones
+
+**Qué pasa:** ningún modelo cuenta los 2 microbuses; `ajustado_n` cuenta 0 de 5 motos y los ajustados
+0 de 2 camiones.
+**Evidencia:** celda 8.2 (error 100 % en microbús para los 4 modelos; moto 40–100 %).
+**Causa:** el dataset tiene ~13 cajas originales de moto en train y el ajustado no tiene clase camión (no
+se etiquetó); en COCO un microbús suele salir como `bus` o `truck` y no siempre supera el umbral.
+**Efecto:** −2 a −9 vehículos según el modelo; el error por clase es mucho peor que el total.
+**Mitigación:** etiquetar más motos/microbuses (o sobremuestrearlos) y agregar la clase camión.
+
+### A3 — El mismo vehículo cerca de contarse dos veces (anti‑doble‑conteo en acción)
+
+**Qué pasa:** 4 cruces fueron suprimidos por `ajustado_n` (t = 8.4 s, 115.7 s, 260.1 s y 291.6 s). El
+ID 6558 cruza hacia abajo en 04:50 con confianza 0.30 y vuelve a "cruzar" hacia arriba en 04:51.
+**Evidencia:** `suppressed.csv` y `events.csv` (celda 10.2).
+**Causa:** temblor de la caja sobre la línea y cambios de ID del tracker.
+**Efecto:** sin `count_once_per_line` y la deduplicación habrían sido +4 vehículos.
+**Mitigación:** ya aplicada (una vez por línea + radio/ventana de deduplicación).
+
+### A4 — Cruces de baja confianza (posible clase equivocada o falso positivo)
+
+**Qué pasa:** cruces contados con confianza 0.30 (04:50, ID 6558) y 0.36 (03:51, ID 5005).
+**Evidencia:** celda 10.2, tabla "cruces con menor confianza".
+**Causa:** vehículo lejano o parcialmente tapado por otro; la confianza baja suele venir de oclusión.
+**Efecto:** riesgo de sumar un vehículo que no es o de asignarle mal la clase.
+**Mitigación:** exigir más detecciones del mismo ID antes de contar (`min_hits`) o una confianza mínima
+al momento del cruce.
+
+### A5 — Cambio de dominio entre sesiones (por qué el ajuste fino no ayudó en autos)
+
+**Qué pasa:** en `auto`, el ajustado queda por debajo del original en test (0.748 vs. 0.792 en small).
+**Evidencia:** tabla de la sección 0.2 de `experimentos.md`; la pérdida de validación es mínima en la época 1.
+**Causa:** 150 cuadros únicos de 4 sesiones con 3 resoluciones distintas (1920×1080, 1032×576, 848×476);
+val es una vista elevada y test una esquina a nivel de calle. El modelo se especializa en las escenas de
+train y olvida parte de lo aprendido en COCO.
+**Mitigación:** más sesiones por tipo de vista, misma resolución de grabación, congelar el backbone o
+menos épocas.
+
+### Riesgos no medidos en el conteo
+
+- **Noche:** `Sesion_noche` solo está en train; no hay conteo nocturno con conteo manual.
+- **Sombras y oclusión fuerte:** no se aislaron casos con minuto y segundo en el video anotado
+  (`docs/figures/falla_N.jpg` quedan como pendiente; la celda 10.3 los genera al anotar `mm:ss`).
+
+---
+
+# B. Análisis con el clip público `vehicles.mp4`
+
 ## Metodología
 
 1. **Auditoría de los 9 cruces** del demo real con recortes individuales

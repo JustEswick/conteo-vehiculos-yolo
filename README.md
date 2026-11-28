@@ -87,7 +87,8 @@ Con tu propio video: ver las [guías](docs/README.md), empezando por
 
 | Ficha del curso | Dónde | Estado |
 |---|---|---|
-| Notebook de Colab | [`notebooks/conteo_vehiculos_colab.ipynb`](notebooks/conteo_vehiculos_colab.ipynb) | Clona el repo y corre con video propio desde Drive; faltan dataset y conteo manual |
+| **Notebook entregable** | [`notebooks/proyecto6_conteo_vehiculos.ipynb`](notebooks/proyecto6_conteo_vehiculos.ipynb) | Ejecutado completo en Colab (T4) con datos propios: 4 modelos, mAP val/test, conteo de 5 min vs. manual, sensibilidad y demo |
+| Notebook ligero | [`notebooks/conteo_vehiculos_colab.ipynb`](notebooks/conteo_vehiculos_colab.ipynb) | Clona el repo; conteo con video propio y experimentos por secciones |
 | Tabla comparativa | [`docs/entregables/experimentos.md`](docs/entregables/experimentos.md) | Con datos sintéticos/públicos; falta la versión con datos propios |
 | Análisis de errores | [`docs/entregables/analisis_errores.md`](docs/entregables/analisis_errores.md) | 8 fallas en el clip público; falta repetir con el video propio |
 | Presentación | [`docs/entregables/presentacion.md`](docs/entregables/presentacion.md) | Guion listo; faltan diapositivas y ensayo |
