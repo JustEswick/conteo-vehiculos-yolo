@@ -45,11 +45,24 @@ Leyenda de entregables: **D** = Datos (20 %) · **E1–E4** = experimentos ·
 > ⚠️ Si una imagen no tiene `.txt`, `split` crea uno **vacío** (la imagen queda como
 > "sin vehículos"). Revisa que no falten etiquetas antes de dividir.
 
+Dataset actual: export de Roboflow "Vehículos de tráfico v1" (aumento 2× solo en train),
+corregido con `reassign --move Demo=test` porque **Demo y Sesion_05 son la misma esquina**
+(fuga por escena). En test se dejó una sola copia de cada imagen de Demo.
+
 | Split | Sesión(es) | Imágenes | auto | moto | microbús |
 |---|---|---|---|---|---|
-| train | | | | | |
-| val | | | | | |
-| test | | | | | |
+| train | Sesion_02, Sesion_03, Sesion_04, Sesion_noche | 300 (150 × 2) | 1206 | 26 | 222 |
+| val | Sesion_01 | 30 | 455 | 5 | 2 |
+| test | Demo, Sesion_05 | 60 | 520 | 3 | **0** |
+
+> Pendientes que salen de esta tabla: test no tiene microbuses (su mAP en test no se
+> puede calcular; dilo en la tabla) y hay pocas motos (~13 cajas originales en train, 26 con el aumento). El hash
+> marca 2 pares Sesion_03↔Sesion_05: revisados a ojo, son escenas distintas con encuadre
+> parecido (falso positivo). La demo en vivo necesita un **video nuevo**: Demo ya es test.
+
+```bash
+python -m vehicle_counter reassign --data "<carpeta export>/data.yaml" --out data/dataset/roboflow_v1_demo_test --move Demo=test
+```
 
 ## Fase 3 — Conteo manual de 5 min ([guía 04](../guias/04_conteo_y_evaluacion.md))
 

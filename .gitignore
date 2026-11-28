@@ -46,3 +46,7 @@ privado/
 # Material del curso (no se publica)
 docs/enunciado/*.pdf
 !docs/enunciado/.gitkeep
+
+# Datasets exportados (Roboflow, privados)
+Vehiculos de trafico*/
+*.yolov8.zip

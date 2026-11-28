@@ -17,6 +17,7 @@ from .dataset.dataset import (
     leakage_report,
     materialize_dataset,
     read_manifest,
+    reassign_sessions,
     remap_to_coco,
     split_by_session,
     validate_labels,
@@ -272,6 +273,22 @@ def cmd_remap_coco(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reassign(args: argparse.Namespace) -> int:
+    moves = {}
+    for item in args.move:
+        session, sep, split = item.partition("=")
+        if not sep:
+            raise SystemExit(f"--move espera SESION=SPLIT, recibí '{item}'")
+        moves[session] = split
+    report = reassign_sessions(args.data, args.out, moves, dedupe_eval=not args.keep_duplicates)
+    summary = {k: report[k] for k in ("sessions", "moved", "dropped_duplicates", "counts", "session_overlaps", "cross_split_duplicate_count", "ok")}
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    print(f"\nDataset listo en {Path(args.out).resolve() / 'data.yaml'}")
+    if report["cross_split_duplicate_count"]:
+        print("Revisa a ojo los pares parecidos de leakage_report.json (el hash puede dar falsos positivos).")
+    return 0
+
+
 def cmd_audit(args: argparse.Namespace) -> int:
     report = validate_labels(args.labels, args.nc)
     print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -481,6 +498,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--data", required=True, help="data.yaml del dataset propio")
     p.add_argument("--out", required=True, help="carpeta del dataset remapeado")
     p.set_defaults(func=cmd_remap_coco)
+
+    # reassign
+    p = sub.add_parser("reassign", help="copia un dataset dividido moviendo sesiones completas de split")
+    p.add_argument("--data", required=True, help="data.yaml (salida de split o export de Roboflow)")
+    p.add_argument("--out", required=True, help="carpeta nueva (vacía) del dataset corregido")
+    p.add_argument("--move", nargs="+", required=True, metavar="SESION=SPLIT", help="p. ej. Demo=test")
+    p.add_argument("--keep-duplicates", action="store_true", help="conserva copias aumentadas en val/test")
+    p.set_defaults(func=cmd_reassign)
 
     # synthetic
     p = sub.add_parser("synthetic", help="demo sin GPU con verdad conocida")

@@ -18,17 +18,23 @@ DEFAULT_ALIASES: dict[str, str] = {
     "automobile": "auto",
     "auto": "auto",
     "coche": "auto",
+    "autos": "auto",
+    "coches": "auto",
     "motorcycle": "moto",
     "motorbike": "moto",
     "moto": "moto",
     "motocicleta": "moto",
+    "motos": "moto",
+    "motocicletas": "moto",
     "bus": "microbús",
     "minibus": "microbús",
     "microbus": "microbús",
     "microbús": "microbús",
+    "microbuses": "microbús",
     "truck": "camión",
     "camion": "camión",
     "camión": "camión",
+    "camiones": "camión",
 }
 
 CANONICAL_CLASSES = ("auto", "moto", "microbús", "camión")

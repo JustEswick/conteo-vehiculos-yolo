@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import random
+import re
 import shutil
 from collections import defaultdict
 from pathlib import Path
@@ -406,6 +407,192 @@ def _dataset_root(data_yaml: Path, data: Mapping[str, Any]) -> Path:
     return (Path.cwd() / raw).resolve()
 
 
+def _split_dir(root: Path, rel: str) -> Path | None:
+    """Carpeta de imágenes de un split; acepta el ``../train/images`` de Roboflow.
+
+    Igual que Ultralytics: si ``root/rel`` no existe y ``rel`` empieza con ``../``,
+    se prueba ``root/rel[3:]``.
+    """
+    candidate = (root / rel).resolve()
+    if candidate.is_dir():
+        return candidate
+    if rel.startswith("../"):
+        candidate = (root / rel[3:]).resolve()
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def _labels_dir_for(images_dir: Path) -> Path:
+    """Convención YOLO: .../images/<split> -> .../labels/<split> (último "images")."""
+    parts = list(images_dir.parts)
+    if "images" not in parts:
+        raise ValueError(f"{images_dir}: se esperaba una carpeta 'images'")
+    idx = len(parts) - 1 - parts[::-1].index("images")
+    parts[idx] = "labels"
+    return Path(*parts)
+
+
+_ROBOFLOW_SUFFIX = re.compile(r"\.rf\.[0-9a-f]+$", re.IGNORECASE)
+_EXT_SUFFIX = re.compile(r"_(jpe?g|png|bmp|webp)$", re.IGNORECASE)
+_FRAME_SUFFIX = re.compile(r"([_-]?frame)?[_-]?\d+$", re.IGNORECASE)
+
+
+def session_from_filename(name: str) -> str:
+    """Sesión de origen a partir del nombre de una imagen.
+
+    Acepta los nombres de ``extract`` (``sesion01_00012.jpg`` → ``sesion01``) y los de
+    un export de Roboflow, que agrega ``_jpg.rf.<hash>`` y duplica imágenes al aumentar
+    datos (``Sesion_02_frame_07_jpg.rf.ab12.jpg`` → ``Sesion_02``).
+    """
+    stem = Path(name).stem
+    stem = _ROBOFLOW_SUFFIX.sub("", stem)
+    stem = _EXT_SUFFIX.sub("", stem)
+    session = _FRAME_SUFFIX.sub("", stem)
+    return session or stem
+
+
+def dataset_split_dirs(data_yaml: str | Path) -> dict[str, tuple[Path, Path]]:
+    """``{split: (carpeta de imágenes, carpeta de etiquetas)}`` de un ``data.yaml``.
+
+    Funciona con la salida de ``split`` (``images/train``) y con un export de
+    Roboflow (``train/images``, rutas ``../train/images``).
+    """
+    import yaml
+
+    data_yaml = Path(data_yaml)
+    data = yaml.safe_load(data_yaml.read_text(encoding="utf-8")) or {}
+    root = _dataset_root(data_yaml, data)
+    result: dict[str, tuple[Path, Path]] = {}
+    for split in SPLITS:
+        rel = data.get(split)
+        if not rel:
+            continue
+        images = _split_dir(root, str(rel))
+        if images is not None:
+            result[split] = (images, _labels_dir_for(images))
+    return result
+
+
+def audit_dataset(data_yaml: str | Path, check_hashes: bool = True) -> dict[str, Any]:
+    """Revisa un dataset ya dividido (p. ej. exportado de Roboflow) sin ``frames.csv``.
+
+    Infiere la sesión de cada imagen por su nombre, cuenta cajas por clase y split y
+    corre :func:`leakage_report`. Las copias aumentadas de una misma imagen quedan en
+    el mismo split, así que solo cuentan como fuga si cruzan de split.
+    """
+    import yaml
+
+    data_yaml = Path(data_yaml)
+    data = yaml.safe_load(data_yaml.read_text(encoding="utf-8")) or {}
+    names = _dataset_names(data)
+    rows: list[dict[str, Any]] = []
+    session_split: dict[str, set[str]] = {}
+    counts: dict[str, dict[str, Any]] = {}
+    for split, (images_dir, labels_dir) in dataset_split_dirs(data_yaml).items():
+        split_counts: dict[str, Any] = {"imágenes": 0, **{n: 0 for n in names}}
+        sessions: set[str] = set()
+        for image in sorted(p for p in images_dir.iterdir() if p.is_file()):
+            session = session_from_filename(image.name)
+            sessions.add(session)
+            rows.append({"image": str(image), "split": split, "session": session})
+            split_counts["imágenes"] += 1
+            label = labels_dir / f"{image.stem}.txt"
+            if label.exists():
+                for line in label.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        cls = int(float(line.split()[0]))
+                        if 0 <= cls < len(names):
+                            split_counts[names[cls]] += 1
+        session_split[split] = sessions
+        counts[split] = split_counts
+    report = leakage_report(rows, {s: sorted(v) for s, v in session_split.items()}, check_hashes)
+    report["class_names"] = names
+    report["counts"] = counts
+    return report
+
+
+def reassign_sessions(
+    data_yaml: str | Path,
+    out_dir: str | Path,
+    moves: Mapping[str, str],
+    dedupe_eval: bool = True,
+) -> dict[str, Any]:
+    """Copia un dataset dividido moviendo sesiones completas de split.
+
+    Sirve para corregir un export (p. ej. de Roboflow) sin volver a etiquetar:
+    ``moves={"Demo": "test"}`` pasa todas las imágenes de la sesión ``Demo`` a test.
+    La salida usa la estructura de ``split`` (``images/<split>``, ``labels/<split>``),
+    con ``data.yaml`` y ``leakage_report.json``.
+
+    Con ``dedupe_eval=True``, en val y test se conserva **una sola copia** de cada
+    imagen de origen: Roboflow duplica las de train al aumentar datos, y evaluar
+    copias casi idénticas inflaría el peso de esos cuadros en el mAP.
+    """
+    import yaml
+
+    data_yaml = Path(data_yaml)
+    data = yaml.safe_load(data_yaml.read_text(encoding="utf-8")) or {}
+    names = _dataset_names(data)
+    bad = {s: t for s, t in moves.items() if t not in SPLITS}
+    if bad:
+        raise ValueError(f"Split destino inválido: {bad} (usa {SPLITS})")
+    out_dir = Path(out_dir).resolve()
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise ValueError(f"{out_dir} no está vacía")
+
+    seen_sources: set[tuple[str, str]] = set()
+    moved: dict[str, int] = defaultdict(int)
+    dropped = 0
+    found_sessions: set[str] = set()
+    for split, (images_dir, labels_dir) in dataset_split_dirs(data_yaml).items():
+        for image in sorted(p for p in images_dir.iterdir() if p.is_file()):
+            session = session_from_filename(image.name)
+            found_sessions.add(session)
+            target = moves.get(session, split)
+            if dedupe_eval and target != "train":
+                source = _EXT_SUFFIX.sub("", _ROBOFLOW_SUFFIX.sub("", image.stem))
+                if (target, source) in seen_sources:
+                    dropped += 1
+                    continue
+                seen_sources.add((target, source))
+            dst_images = out_dir / "images" / target
+            dst_labels = out_dir / "labels" / target
+            dst_images.mkdir(parents=True, exist_ok=True)
+            dst_labels.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(image, dst_images / image.name)
+            label = labels_dir / f"{image.stem}.txt"
+            text = label.read_text(encoding="utf-8") if label.exists() else ""
+            (dst_labels / f"{image.stem}.txt").write_text(text, encoding="utf-8")
+            if target != split:
+                moved[f"{session}: {split}->{target}"] += 1
+
+    missing = sorted(set(moves) - found_sessions)
+    if missing:
+        raise ValueError(f"Sesiones no encontradas: {missing}")
+    out_yaml = out_dir / "data.yaml"
+    out_yaml.write_text(
+        yaml.safe_dump(
+            {
+                "path": out_dir.as_posix(),
+                **{s: f"images/{s}" for s in SPLITS if (out_dir / "images" / s).is_dir()},
+                "nc": len(names),
+                "names": {i: n for i, n in enumerate(names)},
+            },
+            allow_unicode=True,
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    report = audit_dataset(out_yaml)
+    report["moved"] = dict(moved)
+    report["dropped_duplicates"] = dropped
+    (out_dir / "leakage_report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return report
+
+
 def remap_to_coco(
     data_yaml: str | Path,
     out_dir: str | Path,
@@ -444,8 +631,8 @@ def remap_to_coco(
         rel = data.get(split)
         if not rel:
             continue
-        src_images = root / str(rel)
-        if not src_images.is_dir():
+        src_images = _split_dir(root, str(rel))
+        if src_images is None:
             continue
         # Convención YOLO: .../images/<split> -> .../labels/<split> (último "images").
         parts = list(src_images.parts)
@@ -477,6 +664,8 @@ def remap_to_coco(
             )
             labels_written += 1
 
+    if images_copied == 0:
+        raise ValueError(f"{data_yaml}: no se encontró ninguna carpeta de imágenes de train/val/test")
     names_block = "\n".join(f"  {i}: {name}" for i, name in enumerate(COCO_NAMES))
     out_yaml = out_dir / "data.yaml"
     out_yaml.write_text(

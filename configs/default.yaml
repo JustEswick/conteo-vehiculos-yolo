@@ -17,14 +17,17 @@ model:
     automobile: auto
     auto: auto
     coche: auto
+    autos: auto
     motorcycle: moto
     motorbike: moto
     moto: moto
     motocicleta: moto
+    motos: moto
     bus: microbús
     minibus: microbús
     microbus: microbús
     microbús: microbús
+    microbuses: microbús
     truck: camión
     camion: camión
     camión: camión

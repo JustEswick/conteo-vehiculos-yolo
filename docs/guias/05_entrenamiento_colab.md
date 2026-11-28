@@ -8,7 +8,9 @@ Requisito previo: dataset propio en `data/dataset/` con `data.yaml` y
 El notebook de Colab (`notebooks/conteo_vehiculos_colab.ipynb`) hace todo este flujo:
 
 1. Sube a Google Drive la carpeta (o un `.zip`) que generó `vehicle_counter split`
-   (`data.yaml`, `images/`, `labels/`, `leakage_report.json`).
+   (`data.yaml`, `images/`, `labels/`, `leakage_report.json`) o un export YOLO de
+   Roboflow. Si una sesión quedó en el split equivocado, corrígelo antes con
+   `python -m vehicle_counter reassign --data <data.yaml> --out <carpeta nueva> --move SESION=test`.
 2. En la celda 10.1 apunta `DATASET_SOURCE` a esa carpeta y ejecuta 10.1 → 10.5.
 3. La tabla comparativa (4 modelos × val y test + tiempo de entrenamiento) queda en
    `outputs/reports/ajustado/tabla_comparativa.md`; cópiala a `docs/entregables/experimentos.md`.
